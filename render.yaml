@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: historyai-backend
+    env: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: >-
+      bash -lc "mkdir -p /var/data/media && ln -sfn /var/data/media ./media && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:////var/data/app.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://REPLACE_WITH_FRONTEND_URL
+      - key: GROQ_API_KEY
+        sync: false
+      - key: FPT_TTS_API_KEY
+        sync: false
+      - key: VIETTEL_TTS_TOKEN
+        sync: false
+
+  - type: static
+    name: historyai-frontend
+    rootDir: .
+    buildCommand: npm ci && npm run build
+    publishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://REPLACE_WITH_BACKEND_URL
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false

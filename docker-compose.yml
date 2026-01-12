@@ -1,0 +1,85 @@
+version: "3.9"
+
+services:
+  backend:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: historyai-backend
+    environment:
+      - DATABASE_URL=sqlite:////app/data/app.db
+      - JWT_SECRET=${JWT_SECRET:-change_me}
+      - JWT_ALGORITHM=HS256
+      - JWT_EXPIRE_MINUTES=60
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - FPT_TTS_API_KEY=${FPT_TTS_API_KEY:-}
+      - VIETTEL_TTS_TOKEN=${VIETTEL_TTS_TOKEN:-}
+    volumes:
+      - backend-data:/app/data
+      - media-data:/app/media
+      # Optional: expose local image/ folder inside container if needed
+      - ./image:/app/image:ro
+    networks:
+      - webnet
+
+  # Cloudflare Tunnel using your token (recommended for custom domain)
+  cloudflared-token:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
+    environment:
+      - TUNNEL_TRANSPORT_PROTOCOL=quic
+    depends_on:
+      - web
+    restart: unless-stopped
+    networks:
+      - webnet
+    profiles: ["tunnel"]
+
+  # Quick one-off public URL (trycloudflare) to expose http://web:80
+  cloudflared-quick:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --url http://web:80
+    depends_on:
+      - web
+    networks:
+      - webnet
+    profiles: ["quick"]
+
+  web:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        - VITE_API_URL=/api
+    container_name: historyai-web
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - webnet
+
+  # Optional: expose backend for local debugging
+  # Uncomment to access http://localhost:8000 directly
+  # backend-port:
+  #   image: alpine/socat
+  #   depends_on:
+  #     - backend
+  #   command: tcp-listen:8000,fork,reuseaddr tcp-connect:backend:8000
+  #   ports:
+  #     - "8000:8000"
+  #   networks:
+  #     - webnet
+
+volumes:
+  backend-data:
+  media-data:
+
+networks:
+  webnet:
+    driver: bridge
